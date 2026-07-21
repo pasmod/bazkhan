@@ -18,6 +18,22 @@ def test_parse_blocks_no_array():
     assert parse_blocks('sorry, no JSON here') is None
 
 
+def test_parse_blocks_salvages_truncated_repetition_loop():
+    # degenerate loop hits the token cap mid-JSON: healthy prefix + repeated block + broken tail
+    good = '{"type":"paragraph","bbox":[135,207,534,516],"text":"ابن سینا"}'
+    rep = '{"type":"paragraph","bbox":[152,807,349,826],"text":"صندوق پستی"}'
+    r = '[\n' + good + ',\n' + rep + ',\n' + rep + ',\n' + rep[:40]
+    out = parse_blocks(r)
+    assert out is not None
+    assert len(out) == 2                      # loop duplicates collapsed
+    assert out[0]['text'] == 'ابن سینا'
+    assert out[1]['text'] == 'صندوق پستی'
+
+
+def test_parse_blocks_salvage_gives_up_on_garbage():
+    assert parse_blocks('[ oh no, not json at all') is None
+
+
 def test_parse_arr():
     assert _parse_arr('noise ["a","b"] trailing') == ['a', 'b']
     assert _parse_arr('```\n[1,2]\n```') == [1, 2]

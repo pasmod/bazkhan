@@ -24,16 +24,43 @@ def layout_prompt(lang, rtl):
             "Keep digits exactly as printed.")
 
 
+def _salvage_blocks(r):
+    """Rescue a truncated block array. Dense digit-heavy pages (imprint/CIP fine print) can
+    send the VLM into a repetition loop that hits the token cap mid-JSON; the healthy prefix
+    is still good. Decode objects one by one until the broken tail, collapsing the exact
+    duplicates the loop produced. Returns None if nothing decodes."""
+    dec = json.JSONDecoder()
+    i = r.find('[') + 1
+    out, seen = [], set()
+    while i < len(r) and r[i] != ']':
+        if r[i] in ' \t\r\n,':
+            i += 1
+            continue
+        try:
+            obj, i = dec.raw_decode(r, i)
+        except Exception:
+            break
+        key = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            out.append(obj)
+    return out or None
+
+
 def parse_blocks(r):
     r = re.sub(r'^```\w*', '', r.strip())
     r = re.sub(r'```$', '', r.strip())
     s, e = r.find('['), r.rfind(']')
-    if s < 0 or e < 0:
+    if s < 0:
         return None
+    if e < 0:
+        e = len(r) - 1
     try:
         raw = json.loads(r[s:e+1])
     except Exception:
-        return None
+        raw = _salvage_blocks(r[s:])
+        if raw is None:
+            return None
     clean = []
     for b in raw:
         try:

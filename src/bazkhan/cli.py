@@ -32,6 +32,10 @@ def run(a):
     pr = (int(m.group(1)), int(m.group(2))) if m else (1, 99999)
     os.makedirs(a.out, exist_ok=True)
     stages = a.stage.split(',')
+    shard = None
+    if a.shard:
+        i, n = a.shard.split('/')
+        shard = (int(i) - 1, int(n))
 
     if 'render' in stages:
         print("[render]")
@@ -47,6 +51,14 @@ def run(a):
         print("[segment]")
         manifest = segment.segment(page_files, a.out, rtl, not a.no_split, a.long_edge, 2200)
     manifest = json.load(open(f'{a.out}/manifest.json'))
+    if shard:
+        # per-page stages only: process every n-th page. Whole-book stages (dedup,
+        # titlefix, build) must run unsharded — guard against silent partial output.
+        bad = [st for st in stages if st in ('render', 'segment', 'dedup', 'titlefix', 'build')]
+        if bad:
+            raise SystemExit(f'--shard only makes sense for per-page stages, not {bad}')
+        manifest = [m for k, m in enumerate(manifest) if k % shard[1] == shard[0]]
+        print(f'  shard {shard[0]+1}/{shard[1]}: {len(manifest)} pages')
 
     if 'layout' in stages:
         print(f"[layout:{a.engine}]")
@@ -107,6 +119,8 @@ def add_run_args(p):
     p.add_argument('--ltr', action='store_true', help='left-to-right book (default RTL)')
     p.add_argument('--no-split', action='store_true', help='do not split 2-up spreads')
     p.add_argument('--long-edge', type=int, default=4096, help='OCR unit long edge px')
+    p.add_argument('--shard', default=None,
+                   help="i/n — process only every n-th book page (page-parallel across multiple servers; per-page stages only). Vision models don't support server-side parallel slots, so true concurrency needs one model instance per shard on its own OLLAMA_HOST.")
     p.add_argument('--jobs', type=int, default=1,
                    help='concurrent pages for the model-call stages (needs OLLAMA_NUM_PARALLEL >= jobs on the server; ~1.5-2x aggregate on Apple Silicon at 2-3)')
     p.add_argument('--stage', default=DEFAULT_STAGES, help=f'comma list of: {ALL_STAGES}')

@@ -45,9 +45,15 @@ own book, see [`HOWTO_TRIAL.md`](HOWTO_TRIAL.md).
    block-zoom hallucinated on 49/63 short stylized blocks in an adversarial audit.
 
 5. **Local models plateau; escalation is what breaks the ceiling.** The local chain knows
-   *which* blocks it is unsure about (gate verdicts, suspect words, stylized types) —
-   that's ~5–10% of blocks. Sending only those to Claude lifts them from ≈0.18 to ≈0.75
-   agreement with the best reference reading, at a small fraction of whole-book cost.
+   *which* blocks it is unsure about (gate verdicts, suspect words, stylized types) and
+   sends only those to Claude, lifting them from ≈0.18 to ≈0.75 agreement with the best
+   reference reading. How many blocks that is depends entirely on print quality: on
+   degraded letterpress it's roughly half the blocks (58% on the demo book, 53% on a
+   second book's front matter); on clean modern typesetting far fewer. What the hybrid
+   *always* saves is everything else Claude never has to do: per-page layout+bbox
+   detection, the zoomed second-opinion pass, correction, pixel verification, and error
+   detection — all local. (The viewer's click-to-choose word selector is a different,
+   much sparser signal: ~5% of words.)
 
 ## The model graveyard (all trialed hands-on; see notes/ for data)
 

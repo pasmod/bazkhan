@@ -73,10 +73,19 @@ suspect words, stylized titles/captions). Escalate them:
    `<OUTDIR>/escalate/results_NN.json` exactly as returned.
 3. `bazkhan escalate merge <OUTDIR> <OUTDIR>/escalate/results_*.json --model claude-sonnet`
    — writes readings back as `ftext` (top display priority; raw text kept).
-4. **Residue**: crops whose reading came back empty or visibly garbled — re-read those
-   images yourself (the session model is the best available reader) with the same rules as
-   the batch prompt, save to `results_best.json`, and merge with `--model` set to your own
-   model name. Do not re-read blocks Sonnet already read successfully.
+4. **Best-model pass** (you, the session model — the best available reader; cost-tiered,
+   quality-guarded):
+   - **Residue**: any crop whose Sonnet reading is empty or visibly garbled.
+   - **All stylized crops** (manifest reason `stylized` — calligraphy, titles, ornate
+     captions): re-read every one from the image. This is the class where a
+     fluent-but-wrong reading is both most likely and undetectable from text alone.
+   - **Spot-check**: ~8 random non-stylized crops (or all, if fewer). Compare your reading
+     to Sonnet's; a material discrepancy = wrong/missing WORDS, not spacing or ي/ی glyph
+     variants. If more than 1 of 8 is materially wrong, widen the re-read to all
+     gate-red + suspect crops before finishing.
+   Read with the same rules as the batch prompt. Save your readings (only where they
+   differ materially from Sonnet's) to `results_best.json` and merge with `--model` set
+   to your own model name — a later merge overrides Sonnet's ftext for those blocks.
 5. Rebuild the viewer: `bazkhan run "<INPUT>" --out <OUTDIR> --stage build`
 
 Escalation quality context (validated 2026-07-21): Sonnet ≈0.75 word-level agreement with
@@ -86,7 +95,8 @@ the best reference on hard blocks, local chain ≈0.18, Haiku ≈0.08 (never use
 
 1. Open `<OUTDIR>/viewer.html` in the browser.
 2. One-paragraph summary: pages processed, total blocks, how many were escalated (the
-   prep step printed the count and reasons), output path.
+   prep step printed the count and reasons), the spot-check result (e.g. "spot-check:
+   0/8 material discrepancies"), output path.
 3. Mention the viewer controls briefly: corrections toggle (green/amber/red), raw-OCR
    toggle, click a dotted word to pick among candidate readings, wheel = synchronized zoom.
 

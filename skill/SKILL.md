@@ -1,0 +1,97 @@
+---
+name: bazkhan
+description: Restore a scanned Persian (Farsi) book PDF into a faithful side-by-side HTML viewer. Use when the user wants to OCR, restore, rebuild, or read a scanned Persian/Farsi book or PDF, mentions بازخوان/bazkhan, or asks to turn a Persian scan into clean HTML text.
+---
+
+# Bazkhan — restore a scanned Persian book
+
+You are orchestrating **bazkhan**: a local-first pipeline (user's Ollama models do the bulk
+reading) plus **Claude escalation** (you and your subagents re-read only the blocks the local
+chain is unsure about). Raw OCR is never overwritten; every correction stays auditable.
+
+Follow this flow exactly. Do not skip preflight, do not add extra questions, do not run
+stages the flow doesn't name.
+
+## 1. Input
+
+The book is a PDF path (or a directory of page images). If the user didn't give one, ask
+for it. Nothing else to configure — bazkhan runs one validated configuration (ADR-0004).
+
+## 2. Preflight (hard gate — never soft-fail into a degraded mode)
+
+Check, in order:
+
+1. **CLI**: `bazkhan --help` works (try `uv run bazkhan --help` in a repo checkout). If not:
+   `git clone https://github.com/pasmod/bazkhan && cd bazkhan && uv sync`, then use
+   `uv run bazkhan …` (or `uv tool install .` for a global command).
+2. **Ollama endpoint** reachable: `curl -s $OLLAMA_HOST/api/tags` (default
+   `http://localhost:11434`). If not: tell the user to install/start Ollama
+   (`brew install ollama && ollama serve`, or set `OLLAMA_HOST` to their server).
+3. **Required models** present in `/api/tags` (~43 GB total):
+   - `qwen3-vl:32b-instruct` (layout-OCR, zoom, gate) — `ollama pull qwen3-vl:32b-instruct`
+   - `gemma3:27b` (corrector) — `ollama pull gemma3:27b`
+   - `gemma4:e4b` (detect) — `ollama pull gemma4:e4b`
+
+If anything is missing: **stop** and give the user exactly the fix commands above (ADR-0001).
+There is no Claude-only fallback mode. The hardware floor is ~48 GB unified memory / an
+equivalent GPU; if the models can't load, say so bluntly rather than trying smaller ones.
+
+## 3. One question (AskUserQuestion)
+
+Ask exactly one question — scope:
+
+- **Sample — first ~10 PDF pages (recommended)**: judge quality, runtime and Claude-quota
+  cost on a slice first. (~30–60 min local compute on an M-series Max; a handful of
+  escalation subagents.)
+- **Whole book**: state the honest cost — roughly 3–6 min of local compute per PDF page
+  (a 300-page book is many hours, it runs unattended and resumes if interrupted), plus
+  Claude escalation which consumes the user's subscription quota (typically a few hundred
+  blocks for a full book).
+- **Custom range**: ask for the A–B page range.
+
+## 4. Run the local chain
+
+```
+bazkhan run "<INPUT>" --out <OUTDIR> --pages <A-B>
+```
+
+Default stages (already the CLI default): `render,segment,layout,zoom,correct,gate,detect,titlefix,build`.
+Pick `<OUTDIR>` next to the input (e.g. `<bookname>_bazkhan`). The run prints per-page
+progress; for long runs, run it in the background and report progress periodically.
+All stages cache: a re-run (or an extended `--pages`) skips completed work.
+
+## 5. Claude escalation (on by default — ADR-0002)
+
+The local chain has flagged the blocks it is unsure about (amber/red gate verdicts,
+suspect words, stylized titles/captions). Escalate them:
+
+1. `bazkhan escalate prep <OUTDIR>` — writes `<OUTDIR>/escalate/crops/*.png` and
+   ready-made subagent prompts `<OUTDIR>/escalate/batches/batch_NN.md`.
+2. For each batch file: spawn one **general-purpose subagent with model `sonnet`** whose
+   prompt is the batch file's content. Run batches concurrently. Each returns a JSON
+   object mapping crop filename → transcription; save each to
+   `<OUTDIR>/escalate/results_NN.json` exactly as returned.
+3. `bazkhan escalate merge <OUTDIR> <OUTDIR>/escalate/results_*.json --model claude-sonnet`
+   — writes readings back as `ftext` (top display priority; raw text kept).
+4. **Residue**: crops whose reading came back empty or visibly garbled — re-read those
+   images yourself (the session model is the best available reader) with the same rules as
+   the batch prompt, save to `results_best.json`, and merge with `--model` set to your own
+   model name. Do not re-read blocks Sonnet already read successfully.
+5. Rebuild the viewer: `bazkhan run "<INPUT>" --out <OUTDIR> --stage build`
+
+Escalation quality context (validated 2026-07-21): Sonnet ≈0.75 word-level agreement with
+the best reference on hard blocks, local chain ≈0.18, Haiku ≈0.08 (never use Haiku-tier).
+
+## 6. Deliver
+
+1. Open `<OUTDIR>/viewer.html` in the browser.
+2. One-paragraph summary: pages processed, total blocks, how many were escalated (the
+   prep step printed the count and reasons), output path.
+3. Mention the viewer controls briefly: corrections toggle (green/amber/red), raw-OCR
+   toggle, click a dotted word to pick among candidate readings, wheel = synchronized zoom.
+
+## 7. After a sample
+
+Offer to continue with the whole book: same command with `--pages 1-<N>`; completed pages
+are cached and skipped, then escalate the new flags and rebuild. Remind the user of the
+honest whole-book runtime and quota cost before starting.

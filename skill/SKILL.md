@@ -76,6 +76,14 @@ suspect words, stylized titles/captions). Escalate them:
    `<OUTDIR>/escalate/token_ledger.tsv` — `id<TAB>model<TAB>crops<TAB>tokens` — the
    moment its notification arrives. Escalation is the book's only Claude spend; this
    ledger is how the user sees what a book actually costs.
+   **Budget checkpoint (default 1,000,000 tokens; the user may set another figure)**:
+   spawn batches in WAVES sized so one wave stays under the checkpoint (at the measured
+   ~9k tokens/crop, ~8–10 batches of 12). When the ledger crosses the checkpoint: STOP
+   spawning, merge what's done, rebuild the viewer, and report — tokens burnt, blocks
+   done/remaining, projected total — then ask the user whether to continue. Batches are
+   independent, so pausing loses nothing and the run resumes exactly where it stopped.
+   Before the first wave, always show the projection (selected blocks × measured
+   tokens/block) and get a go.
 3. `bazkhan escalate merge <OUTDIR> <OUTDIR>/escalate/results_*.json --model claude-sonnet`
    — writes readings back as `ftext` (top display priority; raw text kept).
 4. **Best-model pass** (you, the session model — the best available reader; cost-tiered,

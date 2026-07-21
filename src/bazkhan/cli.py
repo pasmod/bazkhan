@@ -53,7 +53,7 @@ def run(a):
         if a.engine == 'surya':
             ocr.surya_layout_stage(manifest, a.out)
         else:
-            ocr.layout_stage(manifest, a.out, a.model, a.lang, rtl)
+            ocr.layout_stage(manifest, a.out, a.model, a.lang, rtl, a.jobs)
     if 'table' in stages:
         print("[table]")
         table.table_stage(manifest, a.out, a.model)
@@ -64,19 +64,19 @@ def run(a):
         calligraphy.calligraphy_stage(manifest, a.out, a.model, a.calligraphy_correct_model, os.path.basename(a.input), cvlm)
     if 'zoom' in stages:
         print("[zoom]")
-        zoom.zoom_stage(manifest, a.out, a.model)
+        zoom.zoom_stage(manifest, a.out, a.model, a.jobs)
     if 'correct' in stages:
         print("[correct]")
-        correct_mod.correct_stage(manifest, a.out, a.correct_model)
+        correct_mod.correct_stage(manifest, a.out, a.correct_model, a.jobs)
     if 'gate' in stages:
         print("[gate]")
-        gate_mod.gate_stage(manifest, a.out, a.model)
+        gate_mod.gate_stage(manifest, a.out, a.model, a.jobs)
     if 'digitgate' in stages:
         print("[digitgate]")
         gate_mod.digit_gate_stage(manifest, a.out)
     if 'detect' in stages:
         print("[detect]")
-        detect_mod.detect_stage(manifest, a.out, a.detect_model)
+        detect_mod.detect_stage(manifest, a.out, a.detect_model, a.jobs)
     if 'dedup' in stages:
         print("[dedup]")
         manifest = dedup_mod.dedup_stage(manifest, a.out, a.dedup_thresh)
@@ -107,6 +107,8 @@ def add_run_args(p):
     p.add_argument('--ltr', action='store_true', help='left-to-right book (default RTL)')
     p.add_argument('--no-split', action='store_true', help='do not split 2-up spreads')
     p.add_argument('--long-edge', type=int, default=4096, help='OCR unit long edge px')
+    p.add_argument('--jobs', type=int, default=1,
+                   help='concurrent pages for the model-call stages (needs OLLAMA_NUM_PARALLEL >= jobs on the server; ~1.5-2x aggregate on Apple Silicon at 2-3)')
     p.add_argument('--stage', default=DEFAULT_STAGES, help=f'comma list of: {ALL_STAGES}')
 
 

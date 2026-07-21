@@ -9,7 +9,7 @@ import re
 import time
 import urllib.request
 
-from .ollama import OLLAMA
+from .ollama import OLLAMA, run_pages
 
 
 def layout_prompt(lang, rtl):
@@ -72,14 +72,15 @@ def parse_blocks(r):
     return clean
 
 
-def layout_stage(manifest, out, model, lang, rtl):
+def layout_stage(manifest, out, model, lang, rtl, jobs=1):
     ldir = f'{out}/layout'
     os.makedirs(ldir, exist_ok=True)
     prompt = layout_prompt(lang, rtl)
-    for m in manifest:
+
+    def _page(m):
         dst = f'{ldir}/{m["id"]}.json'
         if os.path.exists(dst):
-            continue
+            return
         img = base64.b64encode(open(f'{out}/{m["unit"]}', 'rb').read()).decode()
         body = json.dumps({'model': model, 'prompt': prompt, 'images': [img], 'stream': False, 'think': False,
                            'options': {'temperature': 0, 'num_ctx': 16384, 'num_predict': 6000}}).encode()
@@ -88,14 +89,16 @@ def layout_stage(manifest, out, model, lang, rtl):
             resp = json.loads(urllib.request.urlopen(urllib.request.Request(OLLAMA, data=body, headers={'Content-Type': 'application/json'}), timeout=1800).read()).get('response', '')
         except Exception as ex:
             print(f"  layout {m['id']}: ERROR {ex}")
-            continue
+            return
         blocks = parse_blocks(resp)
         if blocks is None:
             open(f'{ldir}/{m["id"]}.raw.txt', 'w').write(resp)
             print(f"  layout {m['id']}: PARSE FAIL")
-            continue
+            return
         json.dump(blocks, open(dst, 'w'), ensure_ascii=False)
         print(f"  layout {m['id']}: {time.time()-t:.0f}s {len(blocks)} blocks ({sum(1 for b in blocks if b['type']=='figure')} fig)")
+
+    run_pages(manifest, _page, jobs)
 
 
 # ---------------------------------------------------------------- LAYOUT via SURYA (alternative engine)

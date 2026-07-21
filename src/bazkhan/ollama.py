@@ -55,3 +55,15 @@ def _parse_obj(r):
         return json.loads(r[s:e + 1])
     except Exception:
         return None
+
+
+def run_pages(manifest, fn, jobs=1):
+    """Run a per-page stage body over the manifest. jobs=1 keeps the exact sequential
+    behavior; jobs>1 processes pages concurrently (each page's Ollama call is independent
+    and each page writes only its own layout JSON). Needs the server started with
+    OLLAMA_NUM_PARALLEL >= jobs to actually overlap."""
+    if jobs and jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=jobs) as ex:
+            return list(ex.map(fn, manifest))
+    return [fn(m) for m in manifest]

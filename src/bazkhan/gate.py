@@ -10,7 +10,7 @@ import urllib.request
 
 from PIL import Image
 
-from .ollama import OLLAMA
+from .ollama import OLLAMA, run_pages
 from .textnorm import NUMTOK, _num_norm, declean, norm
 
 Image.MAX_IMAGE_PIXELS = None
@@ -37,11 +37,11 @@ def _reread(model, b64, ntok=300, tries=2):
             time.sleep(2)
 
 
-def gate_stage(manifest, out, model):
-    for m in manifest:
+def gate_stage(manifest, out, model, jobs=1):
+    def _page(m):
         lp = f'{out}/layout/{m["id"]}.json'
         if not os.path.exists(lp):
-            continue
+            return
         blocks = json.load(open(lp))
         im = None
         changed = gated = 0
@@ -74,6 +74,8 @@ def gate_stage(manifest, out, model):
         apply_digit_gate_to_blocks(blocks)
         json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
         print(f"  gate {m['id']}: {changed} changed ({gated} pixel-gated)")
+
+    run_pages(manifest, _page, jobs)
 
 
 # ---------------------------------------------------------------- digit-gate (local evidence adjudication)

@@ -10,7 +10,7 @@ import urllib.request
 
 from PIL import Image
 
-from .ollama import OLLAMA
+from .ollama import OLLAMA, run_pages
 from .textnorm import FOREIGN, declean, norm
 
 Image.MAX_IMAGE_PIXELS = None
@@ -32,16 +32,17 @@ def _ollama_img(model, b64, ntok=1100):
             time.sleep(2)
 
 
-def zoom_stage(manifest, out, model):
+def zoom_stage(manifest, out, model, jobs=1):
     import io
-    for m in manifest:
+
+    def _page(m):
         lp = f'{out}/layout/{m["id"]}.json'
         if not os.path.exists(lp):
-            continue
+            return
         blocks = json.load(open(lp))
         paras = [k for k, b in enumerate(blocks) if b['type'] == 'paragraph' and b.get('text', '').strip()]
         if not paras or all('text_zoom' in blocks[k] for k in paras):
-            continue
+            return
         im = Image.open(f'{out}/{m["unit"]}')
         W, H = im.size
         t = time.time()
@@ -74,3 +75,5 @@ def zoom_stage(manifest, out, model):
             n += 1
         json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
         print(f"  zoom {m['id']}: {n} paragraphs ({drop} dropped) {time.time()-t:.0f}s")
+
+    run_pages(manifest, _page, jobs)

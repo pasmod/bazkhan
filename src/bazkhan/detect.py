@@ -9,7 +9,7 @@ import difflib
 import json
 import os
 
-from .ollama import _ollama_text, _parse_obj
+from .ollama import _ollama_text, _parse_obj, run_pages
 from .textnorm import DIGIT, LATIN, fix_punct, norm
 
 DETECT_MODE = 'detect-v1'
@@ -41,20 +41,21 @@ def _detect_vocab(manifest, out):
     return {n for n, c in freq.items() if c >= 2 and len(n) >= 3}
 
 
-def detect_stage(manifest, out, model):
+def detect_stage(manifest, out, model, jobs=1):
     """Flag words the agreement-based selector misses, for human review. PARAGRAPHS: LLM context-plausibility (a word
     meaningless in its sentence, e.g. سدت→مدت). HEADINGS (short, little context): deterministic ORPHAN check — a word
     absent from the book's own vocabulary AND from the section paragraph the heading titles (a real heading restates
     its section's topic). No dictionary, no LLM-author.
     Stores per-block '_suspect' (normalized, VERBATIM words only — never injects); never edits text. Resumable."""
     vocab = _detect_vocab(manifest, out)
-    flagged = scanned = 0
-    for m in manifest:
+
+    def _page(m):
         lp = f'{out}/layout/{m["id"]}.json'
         if not os.path.exists(lp):
-            continue
+            return (0, 0)
         blocks = json.load(open(lp))
         dirty = False
+        scanned = flagged = 0
         for bi, b in enumerate(blocks):
             tp = b.get('type')
             if tp not in ('paragraph', 'heading') or b.get('_detect_mode') == DETECT_MODE:
@@ -96,4 +97,9 @@ def detect_stage(manifest, out, model):
             flagged += len(sus)
         if dirty:
             json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
+        return (scanned, flagged)
+
+    res = [r for r in run_pages(manifest, _page, jobs) if r]
+    scanned = sum(r[0] for r in res)
+    flagged = sum(r[1] for r in res)
     print(f"  detect: scanned {scanned} blocks; flagged {flagged} suspect words (paragraph-context + heading-validity)")

@@ -8,7 +8,7 @@ import os
 import time
 
 from .gate import _clear_pixel_meta
-from .ollama import _ollama_text, _parse_arr
+from .ollama import _ollama_text, _parse_arr, run_pages
 from .table import apply_table_rows, table_lexicon, table_rows_flat
 from .textnorm import FOREIGN, LATIN, _digits, declean, fa_norm
 
@@ -33,15 +33,16 @@ CORRECT_PROMPT = (
 "خروجی فقط یک آرایهٔ JSON از رشته‌های اصلاح‌شده باشد، بدون هیچ توضیح.")
 
 
-def correct_stage(manifest, out, model):
+def correct_stage(manifest, out, model, jobs=1):
     ens_mode = 'ensemble-v2'
     single_mode = 'single-v1'
     table_mode = 'table-lexicon-v2'
     lex_terms = table_lexicon(manifest, out)
-    for m in manifest:
+
+    def _page(m):
         lp = f'{out}/layout/{m["id"]}.json'
         if not os.path.exists(lp):
-            continue
+            return
         blocks = json.load(open(lp))
         table_blocks = [b for b in blocks if b.get('type') == 'table' and b.get('table_halves')]
         if table_blocks and any(b.get('_table_correct_mode') != table_mode for b in table_blocks):
@@ -77,7 +78,7 @@ def correct_stage(manifest, out, model):
         idxs = [k for k, b in enumerate(blocks) if b.get('text', '').strip() and b['type'] != 'figure']
         if not idxs:
             json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
-            continue
+            return
         ens_all = [k for k in idxs if blocks[k]['type'] == 'paragraph' and blocks[k].get('text_zoom', '').strip()]
         ens_set = set(ens_all)
         # Legacy outputs may already have ctext from a pre-zoom correction pass. Once text_zoom exists,
@@ -86,7 +87,7 @@ def correct_stage(manifest, out, model):
         sing_idx = [k for k in idxs if k not in ens_set and 'ctext' not in blocks[k]]
         if not ens_idx and not sing_idx:
             json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
-            continue
+            return
         t = time.time()
         locked = 0
         # ensemble (paragraphs with a zoom second opinion) — per block
@@ -133,3 +134,5 @@ def correct_stage(manifest, out, model):
                     _clear_pixel_meta(blocks[k])
         print(f"  correct {m['id']}: {time.time()-t:.0f}s ensemble={len(ens_idx)} single={len(sing_idx)} ({locked} locked)")
         json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
+
+    run_pages(manifest, _page, jobs)

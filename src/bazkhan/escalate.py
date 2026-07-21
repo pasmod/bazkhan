@@ -27,8 +27,14 @@ Two subcommands:
 
 Orchestration (done by the skill session, not this module): for each OUT/batches/batch_NN.md,
 spawn one subagent (model: sonnet) whose prompt is the file content; collect each agent's
-JSON answer into a file; run `merge`. Escalate to a best-model agent only the crops whose
-sonnet reading is empty/garbled."""
+JSON answer into a file; run `merge`. Then the session model itself (the best available
+reader) runs the VERIFY pass: re-read every stylized crop, spot-check ~8 random others,
+widen to gate-red+suspect crops if >1 of 8 is materially wrong, and merge its corrections
+under its own --model name (a later merge overrides earlier ftext). Validated the hard way
+(2026-07-21, second book): the spot-check caught a Sonnet batch that shuffled
+filename<->reading assignments across two pages and normalized فرغامسی into فرغانه‌ای —
+failure classes invisible to text-level review. A wrong earlier ftext whose crop is
+unreadable is retracted by deleting the block's ftext/_ftext_model keys."""
 import glob
 import json
 import os

@@ -26,3 +26,19 @@ OCR is never overwritten. Sample Mode is the cost-control valve — there is no 
   the user chooses Whole Book.
 - The original "fully local" claim is retired; the honest claim is "local-first, Claude-polished."
 - All escalated text is auditable: raw, corrected, and escalated readings coexist per block.
+
+## Amendment (2026-07-21) — best-model verify layer
+
+The owner set the operating goal as "save cost AND high quality", so the tiering gained a
+quality guard: after the Sonnet-tier batches, the best available model re-reads **all
+stylized crops** and **spot-checks ~8 random other readings**, widening to all
+gate-red + suspect crops if more than 1 of 8 is materially wrong. Its corrections merge
+as a later `ftext` layer (own model name; raw text still never touched).
+
+Justification from the first real-world run (second book, 39 escalated blocks): the
+spot-check caught a Sonnet batch agent that had shuffled filename↔reading assignments
+across two pages, plus fluent-but-wrong name normalizations (فرغامسی → فرغانه‌ای) —
+failure classes that no text-level review can detect. Measured overhead: a few percent of
+the escalation spend (mostly one-line header crops). "Sonnet-tier bulk, best-model
+residue" is thereby extended to "Sonnet-tier bulk; best-model residue + stylized +
+spot-check".

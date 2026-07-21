@@ -71,6 +71,14 @@ own book, see [`HOWTO_TRIAL.md`](HOWTO_TRIAL.md).
 | llama3.3:70b as corrector | Fabricates names, translates Latin footnotes, injects foreign glyphs, breaks the output contract. |
 | Haiku-tier escalation | 0.08 agreement — ruled out. |
 
+6. **Verify the expensive tier too — with pixels, not text.** On the first second-book
+   run, one Sonnet batch agent shuffled its filename↔reading assignments across two pages
+   (correct text, wrong blocks) and normalized the printed فرغامسی into the more familiar
+   فرغانه‌ای. Both are invisible to text-level review. A best-model pass over all stylized
+   crops plus an 8-crop random spot-check caught both at a few percent of the escalation
+   spend; batch prompts now force per-file filename↔text pairing. (12 stylized crops
+   checked: 11/12 of Sonnet's readings were pixel-perfect; random sample: 7/8.)
+
 ## Numbers worth remembering
 
 - Gate outcomes over the 74-page prototype: 469 corrections pixel-confirmed (green),

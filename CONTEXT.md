@@ -16,6 +16,7 @@ Glossary of the terms this project uses. Vocabulary only — no implementation d
 | **Gate Verdict** | The pixel re-read's judgment of a correction: confirmed (green), uncertain (amber), or pixels-back-raw (red). |
 | **Suspect Word** | A word all OCR passes agree on but that the detect stage flags as not fitting its sentence — a soft review hint, never auto-fixed. |
 | **Escalation** | Re-reading the blocks the local chain is unsure about (amber/red gate, suspect words, stylized types) with Claude inside the skill session. Produces the Escalated Text. On by default. |
+| **Verify Pass** | After the Sonnet-tier batch reads, the session's best model re-reads every stylized crop and spot-checks a small random sample of the rest (widening if the sample fails). Its corrections override as a later ftext layer. Catches filename↔text mismaps and fluent-but-wrong names that text-level review cannot see. |
 | **Escalated Text** (`ftext`) | Claude's reading of an escalated block. Displayed with top priority (escalated > corrected > raw); raw text is still kept. |
 | **Sample Mode** | Processing only a small page range first so the user can judge quality, runtime, and Claude-quota cost before committing to the whole book. |
 | **Viewer** | The self-contained offline HTML output: each book page reconstructed at true aspect ratio, side by side with the original scan, synchronized zoom. |

@@ -8,8 +8,10 @@ Locked decisions: [`docs/adr/`](docs/adr/). Model/method evidence: [`research/FI
 `bazkhan` restores a scanned Persian book into a self-contained side-by-side HTML viewer.
 Local chain (user's Ollama): `render → segment → layout → zoom → correct → gate → detect →
 titlefix → build`. Claude escalation (the skill session) re-reads only flagged blocks →
-`ftext`. One validated configuration, no small-model path (ADR-0004); mandatory Ollama
-endpoint, no Claude-only fallback (ADR-0001); hybrid local+Claude is the product (ADR-0002).
+`ftext`: Sonnet-tier batches for the bulk, then a best-model VERIFY pass (all stylized
+crops + ~8-crop random spot-check, widen on failure — see ADR-0002 amendment). One
+validated configuration, no small-model path (ADR-0004); mandatory Ollama endpoint, no
+Claude-only fallback (ADR-0001); hybrid local+Claude is the product (ADR-0002).
 
 ## Layout
 

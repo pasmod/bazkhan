@@ -71,6 +71,11 @@ suspect words, stylized titles/captions). Escalate them:
    prompt is the batch file's content. Run batches concurrently. Each returns a JSON
    object mapping crop filename → transcription; save each to
    `<OUTDIR>/escalate/results_NN.json` exactly as returned.
+   **Token ledger**: every subagent completion reports its token usage
+   (`subagent_tokens`). Append one row per agent to
+   `<OUTDIR>/escalate/token_ledger.tsv` — `id<TAB>model<TAB>crops<TAB>tokens` — the
+   moment its notification arrives. Escalation is the book's only Claude spend; this
+   ledger is how the user sees what a book actually costs.
 3. `bazkhan escalate merge <OUTDIR> <OUTDIR>/escalate/results_*.json --model claude-sonnet`
    — writes readings back as `ftext` (top display priority; raw text kept).
 4. **Best-model pass** (you, the session model — the best available reader; cost-tiered,
@@ -83,9 +88,13 @@ suspect words, stylized titles/captions). Escalate them:
      to Sonnet's; a material discrepancy = wrong/missing WORDS, not spacing or ي/ی glyph
      variants. If more than 1 of 8 is materially wrong, widen the re-read to all
      gate-red + suspect crops before finishing.
-   Read with the same rules as the batch prompt. Save your readings (only where they
-   differ materially from Sonnet's) to `results_best.json` and merge with `--model` set
-   to your own model name — a later merge overrides Sonnet's ftext for those blocks.
+   Read with the same rules as the batch prompt. For a large run, do this pass as one or
+   more **subagents with the session's own model** (prompt = crop list + Sonnet's readings
+   + the batch rules, returning only material corrections) so its burn lands in the token
+   ledger too; for a small sample, inline reading is fine (ledger row `verify-inline` with
+   tokens marked `~`). Save the corrections to `results_best.json` and merge with
+   `--model` set to your own model name — a later merge overrides Sonnet's ftext for
+   those blocks.
 5. Rebuild the viewer: `bazkhan run "<INPUT>" --out <OUTDIR> --stage build`
 
 Escalation quality context (validated 2026-07-21): Sonnet ≈0.75 word-level agreement with
@@ -96,7 +105,8 @@ the best reference on hard blocks, local chain ≈0.18, Haiku ≈0.08 (never use
 1. Open `<OUTDIR>/viewer.html` in the browser.
 2. One-paragraph summary: pages processed, total blocks, how many were escalated (the
    prep step printed the count and reasons), the spot-check result (e.g. "spot-check:
-   0/8 material discrepancies"), output path.
+   0/8 material discrepancies"), and the token bill from the ledger — total by model
+   tier, per escalated block, per page. Output path.
 3. Mention the viewer controls briefly: corrections toggle (green/amber/red), raw-OCR
    toggle, click a dotted word to pick among candidate readings, wheel = synchronized zoom.
 

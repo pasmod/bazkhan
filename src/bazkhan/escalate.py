@@ -67,6 +67,46 @@ def gate_verdict(b):
     return 'amber'
 
 
+def _bbox_iou(a, b):
+    ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+    ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix1 - ix0) * max(0, iy1 - iy0)
+    ar = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / ar if ar > 0 else 0.0
+
+
+def compute_dups(bookdir, thresh=0.72):
+    """Near-duplicate scan pages by OCR-text similarity — same logic as the dedup stage,
+    but WITHOUT touching manifest.json (safe while the local chain is running). Returns
+    {dup_pid: canonical_pid}. Escalation reads only the canonical of each pair; merge
+    mirrors the reading onto the twin."""
+    import difflib
+    man = json.load(open(f'{bookdir}/manifest.json'))
+    from .dedup import page_text
+    txt = {m['id']: page_text(bookdir, m['id']) for m in man}
+    seen, dups = [], {}
+    for m in man:
+        i, side = m['id'], m.get('side')
+        if len(txt[i]) < 40:
+            seen.append((i, side, txt[i]))
+            continue
+        best, bsim = None, 0.0
+        for (j, sj, tj) in seen:
+            if sj != side or len(tj) < 40:
+                continue
+            sm = difflib.SequenceMatcher(None, txt[i], tj)
+            if sm.real_quick_ratio() < thresh or sm.quick_ratio() < thresh:
+                continue
+            sim = sm.ratio()
+            if sim > bsim:
+                bsim, best = sim, j
+        if best is not None and bsim >= thresh:
+            dups[i] = best
+        else:
+            seen.append((i, side, txt[i]))
+    return dups
+
+
 PROMPT_HEADER = """You are transcribing scanned blocks from a degraded old Persian (Farsi) book print. Process the files ONE AT A TIME in the order listed: Read a file with the Read tool, transcribe it immediately while the image is in front of you, and note the transcription against its EXACT filename before moving to the next file. Transcribe the printed Persian text EXACTLY as printed, word by word. Rules: right-to-left Persian; keep Persian/Arabic-Indic digits (۰-۹) exactly as printed; keep ZWNJ (نیم‌فاصله) where visually present; do NOT add diacritics/tashkil beyond what is printed; do NOT translate; do NOT normalize or "fix" archaic spellings or proper names into more familiar words — transcribe what is printed; if a word is genuinely illegible give your best character-level guess rather than substituting a fluent different word; if the crop truly contains no legible text, use an empty string. Latin text (footnotes/names) stays Latin. For table-like content with dotted leaders, use the form: title | page-number, one row per line. Before composing your final answer, re-verify that every filename is paired with the text transcribed from THAT image — a filename↔text mismatch is the worst possible failure (it silently puts correct text on the wrong block).
 
 Files (read each with the Read tool):
@@ -113,6 +153,17 @@ def cmd_prep(a):
     sel = select_blocks(a.bookdir, types)
     if a.max:
         sel = sel[:a.max]
+    dups = {}
+    if a.dedup:
+        dups = compute_dups(a.bookdir)
+        json.dump(dups, open(f'{out}/dups.json', 'w'), ensure_ascii=False, indent=0)
+        ndup = sum(1 for pid, *_ in sel if pid in dups)
+        sel = [t for t in sel if t[0] not in dups]
+        print(f'dedup: {len(dups)} duplicate scan pages; {ndup} crops skipped (readings will be mirrored at merge)')
+    already = set()
+    if a.skip_read:
+        for rp in sorted(glob.glob(f'{out}/results_*.json')):
+            already |= set(json.load(open(rp)))
 
     manifest = []
     for pid, i, b, reasons in sel:
@@ -137,9 +188,14 @@ def cmd_prep(a):
 
     json.dump(manifest, open(f'{out}/manifest.json', 'w'), ensure_ascii=False, indent=1)
 
+    unread = [m for m in manifest if m['crop'] not in already]
+    if already:
+        print(f'skip-read: {len(manifest) - len(unread)} crops already have readings; batching only the {len(unread)} unread')
+    for old in glob.glob(f'{out}/batches/*.md'):
+        os.remove(old)
     crops_abs = os.path.abspath(f'{out}/crops')
-    for n in range(0, len(manifest), a.batch):
-        chunk = manifest[n:n + a.batch]
+    for n in range(0, len(unread), a.batch):
+        chunk = unread[n:n + a.batch]
         body = PROMPT_HEADER + '\n'.join(f'{crops_abs}/{m["crop"]}' for m in chunk) + PROMPT_FOOTER
         open(f'{out}/batches/batch_{n // a.batch:02d}.md', 'w').write(body)
 
@@ -187,6 +243,35 @@ def cmd_merge(a):
             dirty = True
         if dirty:
             json.dump(blocks, open(lp, 'w'), ensure_ascii=False)
+    dp = f'{a.bookdir}/escalate/dups.json'
+    if os.path.exists(dp):
+        copied = 0
+        for dup, canon in json.load(open(dp)).items():
+            cl, dl = f'{a.bookdir}/layout/{canon}.json', f'{a.bookdir}/layout/{dup}.json'
+            if not (os.path.exists(cl) and os.path.exists(dl)):
+                continue
+            cbs, dbs = json.load(open(cl)), json.load(open(dl))
+            dirty = False
+            for cb in cbs:
+                if not cb.get('ftext'):
+                    continue
+                best, biou = None, 0.0
+                for db in dbs:
+                    if db.get('type') != cb.get('type') or db.get('ftext'):
+                        continue
+                    iou = _bbox_iou(cb['bbox'], db['bbox'])
+                    if iou > biou:
+                        biou, best = iou, db
+                if best is not None and biou >= 0.5:
+                    best['ftext'] = cb['ftext']
+                    best['_ftext_model'] = cb.get('_ftext_model', a.model)
+                    best['_ftext_dupcopy'] = canon
+                    copied += 1
+                    dirty = True
+            if dirty:
+                json.dump(dbs, open(dl, 'w'), ensure_ascii=False)
+        if copied:
+            print(f'dup-copy: {copied} readings mirrored onto duplicate scans (auditable via _ftext_dupcopy)')
     print(f'applied {applied} ftext readings into {a.bookdir}/layout/')
     if empty:
         print(f'empty readings (NOT applied, review manually): {len(empty)}: {", ".join(empty[:10])}')
@@ -204,6 +289,10 @@ def add_escalate_parsers(sub):
     pp.add_argument('--batch', type=int, default=12)
     pp.add_argument('--types', default='title,caption')
     pp.add_argument('--max', type=int, default=0)
+    pp.add_argument('--dedup', action='store_true',
+                    help='skip crops on near-duplicate scan pages (readings are mirrored onto the twin at merge) — halves cost on double-scanned books')
+    pp.add_argument('--skip-read', action='store_true',
+                    help='exclude crops already present in results_*.json from the emitted batches')
     pp.set_defaults(fn=cmd_prep)
     pm = esub.add_parser('merge', help='write model readings back as ftext')
     pm.add_argument('bookdir')

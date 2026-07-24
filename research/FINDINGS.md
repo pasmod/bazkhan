@@ -78,6 +78,22 @@ own book, see [`HOWTO_TRIAL.md`](HOWTO_TRIAL.md).
    crops plus an 8-crop random spot-check caught both at a few percent of the escalation
    spend; batch prompts now force per-file filename↔text pairing. (12 stylized crops
    checked: 11/12 of Sonnet's readings were pixel-perfect; random sample: 7/8.)
+   The demo book's full production run then quantified the error surface: Sonnet-tier
+   was ~clean on long captions and dynasty headers but **~40% materially wrong on tiny
+   chart/coin labels** — inventing plausible king names (کوروش for گودرز, هرمز for
+   بهرام), and once hallucinating era-impossible content (a 1371š congress in a 1346š
+   book). Most instructive: two *independent* agents agreed on the same wrong reading
+   («حکومات» for the usurper گومات) — **agreement between readers is not evidence of
+   correctness on hard crops**; only pixel re-verification is. Targeted verify (all
+   flagged anomalies + every short label + samples) cost ~31% of the Sonnet spend and
+   fixed 61 readings.
+
+7. **Duplicate-scan dedup halves escalation cost.** Both dev books photograph every page
+   twice. Escalation prep now detects near-duplicate scan pages (same OCR-text
+   similarity as the dedup stage, without touching the manifest) and reads only the
+   canonical of each pair; merge mirrors readings onto the twin by type + bbox-IoU
+   match (`_ftext_dupcopy`, auditable). On the demo book this cut the remaining
+   stylized set from 378 crops to 198.
 
 ## Numbers worth remembering
 

@@ -9,9 +9,9 @@ when the pixels are identical, and the model-visible pixels are already covered 
 cassette hash-match (a request-body mismatch would be a cassette miss, which fails)."""
 import base64
 import hashlib
-import sys
 import json
 import os
+import sys
 import urllib.request
 
 import pytest

@@ -9,6 +9,7 @@ when the pixels are identical, and the model-visible pixels are already covered 
 cassette hash-match (a request-body mismatch would be a cassette miss, which fails)."""
 import base64
 import hashlib
+import sys
 import json
 import os
 import urllib.request
@@ -57,6 +58,10 @@ class _Replay:
 
 @pytest.mark.skipif(not (os.path.exists(PDF) and os.path.exists(CASSETTE) and os.path.exists(SUMS)),
                     reason='golden fixture assets not present')
+@pytest.mark.skipif(sys.platform != 'darwin',
+                    reason='byte-exact replay is bound to the recording platform: the cassette keys '
+                           'hash the rendered page images, and PIL/PyMuPDF pixel output differs '
+                           'across OS/architecture (see issue #1)')
 def test_full_chain_replay_matches_goldens(tmp_path, monkeypatch):
     _Replay(CASSETTE).install(monkeypatch)
     from bazkhan import cli
